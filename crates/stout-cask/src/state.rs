@@ -2,7 +2,7 @@
 
 use crate::error::{Error, Result};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// Information about an installed cask
@@ -29,7 +29,7 @@ pub struct InstalledArtifact {
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct InstalledCasks {
     #[serde(default)]
-    pub casks: HashMap<String, InstalledCask>,
+    pub casks: BTreeMap<String, InstalledCask>,
 }
 
 impl InstalledCasks {
@@ -110,9 +110,71 @@ pub fn now_timestamp() -> String {
 mod tests {
     use super::*;
 
+    fn sample_cask(version: &str) -> InstalledCask {
+        InstalledCask {
+            version: version.to_string(),
+            installed_at: "2026-01-01T00:00:00Z".to_string(),
+            artifact_path: PathBuf::from("/Applications/Example.app"),
+            auto_updates: false,
+            artifacts: Vec::new(),
+        }
+    }
+
     #[test]
     fn now_timestamp_is_iso8601_utc() {
         let now = now_timestamp();
         assert!(stout_state::timestamp::is_iso8601_utc(&now), "{now}");
+    }
+
+    #[test]
+    fn installed_casks_save_and_iterate_in_sorted_order() {
+        let mut installed = InstalledCasks::default();
+        installed.add("zed", sample_cask("0.1.0"));
+        installed.add("alacritty", sample_cask("0.13.0"));
+        installed.add("firefox", sample_cask("128.0"));
+        installed.add("docker", sample_cask("4.30.0"));
+
+        let tokens: Vec<&str> = installed.tokens().map(String::as_str).collect();
+        assert_eq!(tokens, vec!["alacritty", "docker", "firefox", "zed"]);
+
+        let path =
+            std::env::temp_dir().join(format!("stout-cask-sorted-{}.json", std::process::id()));
+        installed.save(&path).unwrap();
+        let saved = std::fs::read_to_string(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+
+        let positions: Vec<usize> = ["\"alacritty\"", "\"docker\"", "\"firefox\"", "\"zed\""]
+            .iter()
+            .map(|key| saved.find(key).unwrap_or_else(|| panic!("missing {key}")))
+            .collect();
+        assert!(
+            positions.windows(2).all(|w| w[0] < w[1]),
+            "expected sorted JSON keys, got:\n{saved}"
+        );
+
+        let loaded: InstalledCasks = serde_json::from_str(&saved).unwrap();
+        let loaded_tokens: Vec<&str> = loaded.tokens().map(String::as_str).collect();
+        assert_eq!(loaded_tokens, vec!["alacritty", "docker", "firefox", "zed"]);
+    }
+
+    #[test]
+    fn installed_casks_loads_unsorted_json_file() {
+        let raw = r#"{
+  "casks": {
+    "zed": {
+      "version": "0.1.0",
+      "installed_at": "2026-01-01T00:00:00Z",
+      "artifact_path": "/Applications/Zed.app"
+    },
+    "alacritty": {
+      "version": "0.13.0",
+      "installed_at": "2026-01-01T00:00:00Z",
+      "artifact_path": "/Applications/Alacritty.app"
+    }
+  }
+}"#;
+        let loaded: InstalledCasks = serde_json::from_str(raw).unwrap();
+        let tokens: Vec<&str> = loaded.tokens().map(String::as_str).collect();
+        assert_eq!(tokens, vec!["alacritty", "zed"]);
     }
 }

@@ -3,7 +3,7 @@
 use crate::error::Result;
 use crate::paths::Paths;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 /// Information about an installed package
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -55,7 +55,7 @@ impl InstalledPackage {
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct InstalledPackages {
     #[serde(default)]
-    pub packages: HashMap<String, InstalledPackage>,
+    pub packages: BTreeMap<String, InstalledPackage>,
 }
 
 impl InstalledPackages {

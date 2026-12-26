@@ -250,6 +250,70 @@ fn test_installed_packages_save_and_load() {
 }
 
 #[test]
+fn test_installed_packages_saved_and_serialized_in_sorted_order() {
+    let tmp = tempdir().unwrap();
+    let paths = Paths::new(tmp.path().to_path_buf(), tmp.path().join("prefix"));
+
+    let mut installed = InstalledPackages::default();
+    installed.add("zlib", "1.3.1", 0, false);
+    installed.add("curl", "8.0.0", 0, true);
+    installed.add("jq", "1.7.1", 0, true);
+    installed.add("bat", "0.24.0", 0, true);
+    installed.add("wget", "1.24.5", 0, true);
+
+    let names: Vec<&str> = installed.names().map(String::as_str).collect();
+    assert_eq!(names, vec!["bat", "curl", "jq", "wget", "zlib"]);
+
+    // Saved state file preserves sorted package order
+    installed.save(&paths).unwrap();
+    let saved_toml = std::fs::read_to_string(paths.installed_file()).unwrap();
+    let toml_positions: Vec<usize> = [
+        "[packages.bat]",
+        "[packages.curl]",
+        "[packages.jq]",
+        "[packages.wget]",
+        "[packages.zlib]",
+    ]
+    .iter()
+    .map(|header| {
+        saved_toml
+            .find(header)
+            .unwrap_or_else(|| panic!("missing {header}"))
+    })
+    .collect();
+    assert!(
+        toml_positions.windows(2).all(|w| w[0] < w[1]),
+        "expected sorted TOML sections, got:\n{saved_toml}"
+    );
+
+    // JSON serialization also emits sorted keys
+    let json = serde_json::to_string_pretty(&installed).unwrap();
+    let json_positions: Vec<usize> = ["\"bat\"", "\"curl\"", "\"jq\"", "\"wget\"", "\"zlib\""]
+        .iter()
+        .map(|key| json.find(key).unwrap_or_else(|| panic!("missing {key}")))
+        .collect();
+    assert!(
+        json_positions.windows(2).all(|w| w[0] < w[1]),
+        "expected sorted JSON keys, got:\n{json}"
+    );
+
+    // Existing unsorted state files still load cleanly in sorted order
+    let unsorted_toml = r#"
+[packages.wget]
+version = "1.24.5"
+installed_at = "2026-01-01T00:00:00Z"
+
+[packages.bat]
+version = "0.24.0"
+installed_at = "2026-01-01T00:00:00Z"
+"#;
+    std::fs::write(paths.installed_file(), unsorted_toml).unwrap();
+    let loaded = InstalledPackages::load(&paths).unwrap();
+    let loaded_names: Vec<&str> = loaded.names().map(String::as_str).collect();
+    assert_eq!(loaded_names, vec!["bat", "wget"]);
+}
+
+#[test]
 fn test_installed_packages_load_nonexistent_returns_empty() {
     let tmp = tempdir().unwrap();
     let paths = Paths::new(tmp.path().to_path_buf(), tmp.path().join("prefix"));

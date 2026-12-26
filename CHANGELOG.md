@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `update` skips downloading the index when it is already up to date.
 - Cask installs say which app needs administrator privileges and cache `sudo` for the session.
 - Timestamps use `jiff` for UTC instead of 30-day-month arithmetic ([#43](https://github.com/neul-labs/stout/pull/43)).
+- Installed state is stored and listed in alphabetical order.
 
 ### Fixed
 - Problems caused by running stout with `sudo`.
